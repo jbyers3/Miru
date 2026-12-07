@@ -1,9 +1,9 @@
 import tempfile,unittest
 from pathlib import Path
-from montell.config import VendorConfig
-from montell.collectors.dynatrace import DynatraceCollector
-from montell.pipeline import Pipeline
-from montell.core import Store,DemoCollector
+from miru.config import VendorConfig
+from miru.collectors.dynatrace import DynatraceCollector
+from miru.pipeline import Pipeline
+from miru.core import Store,DemoCollector
 class Fake:
     def get(self,url,headers):
         assert url=='https://demo.invalid/metrics'; assert headers['Authorization']=='Bearer fake'

@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Montell standalone AWS observability backend
+Description: Miru standalone AWS observability backend
 Parameters:
   Mode:
     Type: String
@@ -31,7 +31,7 @@ Globals:
     Environment:
       Variables:
         TABLE_NAME: !Ref TelemetryTable
-        MONTELL_MODE: !Ref Mode
+        MIRU_MODE: !Ref Mode
 Resources:
   TelemetryTable:
     Type: AWS::DynamoDB::Table
@@ -45,7 +45,7 @@ Resources:
         - {AttributeName: sk, KeyType: RANGE}
       SSESpecification:
         SSEEnabled: true
-  MontellApi:
+  MiruApi:
     Type: AWS::Serverless::Api
     Properties:
       StageName: v1
@@ -55,7 +55,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
-      Handler: montell.aws_backend.collect_handler
+      Handler: miru.aws_backend.collect_handler
       Timeout: 240
       ReservedConcurrentExecutions: !If [ReserveCollector, !Ref CollectorReservedConcurrency, !Ref AWS::NoValue]
       Environment:
@@ -83,7 +83,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
-      Handler: montell.aws_backend.api_handler
+      Handler: miru.aws_backend.api_handler
       Timeout: 20
       Policies:
         - DynamoDBReadPolicy:
@@ -92,17 +92,17 @@ Resources:
         Signals:
           Type: Api
           Properties:
-            RestApiId: !Ref MontellApi
+            RestApiId: !Ref MiruApi
             Path: /api/signals
             Method: get
         Status:
           Type: Api
           Properties:
-            RestApiId: !Ref MontellApi
+            RestApiId: !Ref MiruApi
             Path: /api/collectors
             Method: get
 Outputs:
   ApiUrl:
-    Value: !Sub 'https://${MontellApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1'
+    Value: !Sub 'https://${MiruApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1'
   CollectorFunction:
     Value: !Ref Collector

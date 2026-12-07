@@ -64,7 +64,7 @@ def build_collectors(config, cloudwatch_client=None):
 
 
 def collect_handler(event, context):
-    mode = os.environ['MONTELL_MODE']
+    mode = os.environ['MIRU_MODE']
     store = AWSStore(_table(), mode)
     if mode == 'demo':
         collectors = [DemoCollector()]
@@ -83,7 +83,7 @@ def collect_handler(event, context):
 
 
 def api_handler(event, context):
-    mode = os.environ['MONTELL_MODE']
+    mode = os.environ['MIRU_MODE']
     store = AWSStore(_table(), mode)
     path = event.get('resource')
     if path == '/api/signals':

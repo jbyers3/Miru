@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Deploy the Montell demo stack from AWS CloudShell, then verify it end to end.
+# Deploy the Miru demo stack from AWS CloudShell, then verify it end to end.
 # Synthetic data only (Mode=demo). Use a personal AWS account, never an employer's.
 #
-#   git clone https://github.com/jbyers3/montel
-#   bash montel/scripts/deploy-cloudshell.sh
+#   git clone https://github.com/jbyers3/miru
+#   bash miru/scripts/deploy-cloudshell.sh
 #
-# Remove everything later: sam delete --stack-name montell-demo --no-prompts
+# Remove everything later: sam delete --stack-name miru-demo --no-prompts
 set -euo pipefail
 
-STACK="${STACK:-montell-demo}"
+STACK="${STACK:-miru-demo}"
 REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
 cd "$(dirname "$0")/.."
 
@@ -27,7 +27,7 @@ if [ "$LIMIT" -le 100 ]; then
   RESERVED=0
 fi
 
-echo "== Deploying (no build step: Montell uses only the Python standard library)"
+echo "== Deploying (no build step: Miru uses only the Python standard library)"
 sam deploy \
   --template-file template.yaml \
   --stack-name "$STACK" \
@@ -47,9 +47,9 @@ COLLECTOR=$(output CollectorFunction)
 
 echo "== Running the collector once (instead of waiting for the 5-minute schedule)"
 aws lambda invoke --function-name "$COLLECTOR" --region "$REGION" \
-  --payload '{}' --cli-binary-format raw-in-base64-out /tmp/montell-collect.json >/dev/null
-cat /tmp/montell-collect.json; echo
-if grep -q errorMessage /tmp/montell-collect.json; then
+  --payload '{}' --cli-binary-format raw-in-base64-out /tmp/miru-collect.json >/dev/null
+cat /tmp/miru-collect.json; echo
+if grep -q errorMessage /tmp/miru-collect.json; then
   echo "Collector returned an error. Check: sam logs --stack-name $STACK --name Collector" >&2
   exit 1
 fi
@@ -94,7 +94,7 @@ for row in sorted(signals, key=lambda r: (r["source"], r["resource"], r["metric"
 PY
 
 echo
-echo "Montell is live."
+echo "Miru is live."
 echo "  API:       $API_URL   (GET /api/signals, /api/collectors; SigV4, service execute-api, region $REGION)"
 echo "  Collector: $COLLECTOR (runs every 5 minutes)"
 echo "  Remove:    sam delete --stack-name $STACK --region $REGION --no-prompts"
