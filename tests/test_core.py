@@ -1,6 +1,6 @@
 import tempfile, unittest
 from pathlib import Path
-from montell.core import Store, DemoCollector, Signal
+from miru.core import Store, DemoCollector, Signal
 class Tests(unittest.TestCase):
     def test_latest_and_sources(self):
         with tempfile.TemporaryDirectory() as d:

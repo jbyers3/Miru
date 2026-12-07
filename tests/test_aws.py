@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
-from montell.aws_backend import AWSStore, build_collectors
-from montell.core import DemoCollector
+from miru.aws_backend import AWSStore, build_collectors
+from miru.core import DemoCollector
 
 class FakeCloudWatch:
     def get_metric_statistics(self, **kwargs):

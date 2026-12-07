@@ -1,1 +1,0 @@
-"""Montell: unified infrastructure observability."""

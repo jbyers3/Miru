@@ -9,11 +9,11 @@ The AWS edition runs the collector on Lambda every five minutes via EventBridge 
 CloudShell already has the AWS CLI, SAM CLI, git and Python, so there is nothing to install. Use a personal AWS account, never an employer's. In CloudShell:
 
 ```sh
-git clone https://github.com/jbyers3/montel
-bash montel/scripts/deploy-cloudshell.sh
+git clone https://github.com/jbyers3/miru
+bash miru/scripts/deploy-cloudshell.sh
 ```
 
-The script deploys stack `montell-demo` in CloudShell's current region (set `STACK=...` to use another name), runs the collector once, checks that an unsigned request gets HTTP 403, then makes signed requests to both endpoints and prints the signals. It takes about 3 minutes. Demo mode costs roughly $0.10 a month, almost all of it DynamoDB on-demand writes. Remove everything with `sam delete --stack-name montell-demo --no-prompts`.
+The script deploys stack `miru-demo` in CloudShell's current region (set `STACK=...` to use another name), runs the collector once, checks that an unsigned request gets HTTP 403, then makes signed requests to both endpoints and prints the signals. It takes about 3 minutes. Demo mode costs roughly $0.10 a month, almost all of it DynamoDB on-demand writes. Remove everything with `sam delete --stack-name miru-demo --no-prompts`.
 
 **New AWS accounts:** many start with a Lambda concurrency limit of 10, and Lambda always keeps at least 100 unreserved, so no function can reserve concurrency yet. The template's `CollectorReservedConcurrency` parameter (default 1, which prevents overlapping collector runs) must be `0` on those accounts. The script checks the limit and sets it for you.
 
@@ -39,9 +39,9 @@ Read `ApiUrl` from the stack outputs. Use an IAM principal permitted `execute-ap
 
 Copy `vendor-config.example.json` into a **private** configuration file outside this repository; enable only your authorized targets and insert the appropriate credentials. Create a Secrets Manager secret from that JSON in the deployment region. Use a separate stack name for live mode and set `Mode=live` and `ConfigSecretArn=YOUR_SECRET_ARN` with `sam deploy --guided --parameter-overrides ...`. The collector role can read only that secret (default Secrets Manager encryption assumed; customer-managed KMS requires an additional key grant). Never commit tokens, credentials, actual infrastructure names, or raw queries. Do not expose employer infrastructure. CloudWatch uses the execution role, not static AWS access keys.
 
-- `montell/collectors/aws_cloudwatch.py`: native SDK call for configured metrics (one resource identifier per unique metric/dimension combination); thresholds optional, absence of datapoints is unknown. Cross-account roles are not implemented.
-- `montell/collectors/tls.py`: verified TLS socket certificate expiry. Invalid certificates surface as collector errors.
-- `montell/collectors/ciphertrust.py`, `norton.py`, `cyberark.py`, `dynatrace.py`, `sqlserver.py`: extension points for your authorized native APIs or approved normalized HTTPS gateways. Override `fetch`, `headers`, and `normalize` as necessary. The default response contract is `{"items":[{"resource":"demo","metric":"latency","value":120,"unit":"ms","status":"healthy"}]}`; it is not a native vendor schema. For SQL Server use an approved gateway or package a compatible read-only SQL driver, query catalog/DMVs and return separate `Signal` rows for inventory, expensive queries and long-running queries. Do not collect raw SQL or credentials.
+- `miru/collectors/aws_cloudwatch.py`: native SDK call for configured metrics (one resource identifier per unique metric/dimension combination); thresholds optional, absence of datapoints is unknown. Cross-account roles are not implemented.
+- `miru/collectors/tls.py`: verified TLS socket certificate expiry. Invalid certificates surface as collector errors.
+- `miru/collectors/ciphertrust.py`, `norton.py`, `cyberark.py`, `dynatrace.py`, `sqlserver.py`: extension points for your authorized native APIs or approved normalized HTTPS gateways. Override `fetch`, `headers`, and `normalize` as necessary. The default response contract is `{"items":[{"resource":"demo","metric":"latency","value":120,"unit":"ms","status":"healthy"}]}`; it is not a native vendor schema. For SQL Server use an approved gateway or package a compatible read-only SQL driver, query catalog/DMVs and return separate `Signal` rows for inventory, expensive queries and long-running queries. Do not collect raw SQL or credentials.
 - Private endpoints require VPC connectivity, DNS, security groups and routing (not included). Public endpoints use verified HTTPS; allowlist approved destinations before enabling live collection. Existing HTTP transport follows redirects by default; review this before sending vendor credentials to untrusted endpoints.
 
 The Lambda runs collectors sequentially; errors from collection are isolated and the invocation is marked failed when any collector fails. Malformed secret configuration fails before collection starts. Last-known values persist; check `observed_at` and collector status. No stale-resource deletion, retention, pagination at the API boundary, DLQ, or production alerting is implemented. DynamoDB stores one current row per signal identity per mode; reads query all latest rows and are suitable only for small datasets. For fleet scale, shard by application/source and add paginated queries and historical storage. Do not use this prototype for regulated or sensitive production data without hardening.
