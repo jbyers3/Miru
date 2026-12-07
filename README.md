@@ -1,9 +1,27 @@
 # Montell — AWS observability backend
 
-AWS edition: scheduled Lambda collectors, DynamoDB latest telemetry and IAM-authenticated API Gateway. See [AWS deployment](AWS-DEPLOY.md) for the SAM template, Secrets Manager configuration, native CloudWatch collector, and limitations. Local mode described below remains available.
+AWS edition: scheduled Lambda collectors, DynamoDB latest telemetry and IAM-authenticated API Gateway, defined as code in one AWS SAM template. **Deployed and verified on AWS** in demo mode (December 2026): the collector runs every 5 minutes, anonymous API requests are refused with HTTP 403, and SigV4-signed requests return the latest signals.
 
+```mermaid
+flowchart LR
+  EB["EventBridge rule<br/>every 5 minutes"] --> C["Collector Lambda"]
+  C -->|"latest value per signal"| DB[("DynamoDB")]
+  U["Signed caller<br/>(SigV4)"] --> API["API Gateway<br/>AWS_IAM auth"]
+  A["Anonymous caller"] -.->|"HTTP 403"| API
+  API --> Q["Query Lambda"]
+  Q --> DB
+```
 
-Python 3.10+; standard library only. Standalone local portfolio prototype. The dashboard reads the backend, not hard-coded HTML values.
+Deploy your own copy from AWS CloudShell in about 3 minutes, with nothing to install:
+
+```sh
+git clone https://github.com/jbyers3/montel
+bash montel/scripts/deploy-cloudshell.sh
+```
+
+See [AWS deployment](AWS-DEPLOY.md) for the script's checks, cost, the SAM template, Secrets Manager configuration, the native CloudWatch collector, and limitations. Local mode described below remains available.
+
+Python 3.10+; standard library only. The dashboard reads the backend, not hard-coded HTML values.
 
 ## Run
 

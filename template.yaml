@@ -10,6 +10,11 @@ Parameters:
     Type: String
     Default: ''
     Description: ARN of an existing Secrets Manager JSON configuration (required for live mode)
+  CollectorReservedConcurrency:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: Reserved concurrency for the collector (1 prevents overlapping runs). Use 0 for none; new AWS accounts with a concurrency limit of 100 or less must use 0.
 Rules:
   LiveRequiresSecret:
     RuleCondition: !Equals [!Ref Mode, live]
@@ -18,6 +23,7 @@ Rules:
         AssertDescription: Live mode requires a configuration secret ARN.
 Conditions:
   Live: !Equals [!Ref Mode, live]
+  ReserveCollector: !Not [!Equals [!Ref CollectorReservedConcurrency, '0']]
 Globals:
   Function:
     Runtime: python3.12
@@ -51,7 +57,7 @@ Resources:
       CodeUri: .
       Handler: montell.aws_backend.collect_handler
       Timeout: 240
-      ReservedConcurrentExecutions: 1
+      ReservedConcurrentExecutions: !If [ReserveCollector, !Ref CollectorReservedConcurrency, !Ref AWS::NoValue]
       Environment:
         Variables:
           CONFIG_SECRET_ARN: !Ref ConfigSecretArn
