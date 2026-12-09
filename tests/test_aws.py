@@ -48,3 +48,22 @@ class SnapshotTests(unittest.TestCase):
     def test_snapshot_refuses_live_mode(self):
         from miru.aws_backend import build_snapshot
         with self.assertRaises(ValueError): build_snapshot([],[], 'live')
+
+
+class CollectHandlerSnapshotTests(unittest.TestCase):
+    def test_collect_publishes_snapshot_without_reading_the_table(self):
+        import json, os, sys, types
+        from unittest import mock
+        import miru.aws_backend as backend
+        s3 = FakeS3()
+        fake_boto3 = types.SimpleNamespace(client=lambda name: s3)
+        table = FakeTable()  # has no query(): reading back would raise
+        env = {'MIRU_MODE': 'demo', 'SNAPSHOT_BUCKET': 'site-bucket', 'SNAPSHOT_KEY': 'lab/data/miru.json'}
+        with mock.patch.dict(os.environ, env), mock.patch.dict(sys.modules, {'boto3': fake_boto3}), \
+             mock.patch.object(backend, '_table', lambda: table):
+            result = backend.collect_handler({}, None)
+        self.assertEqual(result['collectors'][0]['state'], 'ok')
+        self.assertEqual(len(s3.calls), 1)
+        body = json.loads(s3.calls[0]['Body'])
+        self.assertEqual(s3.calls[0]['Bucket'], 'site-bucket')
+        self.assertEqual(len(body['signals']), 13)

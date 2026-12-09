@@ -67,6 +67,16 @@ def build_snapshot(signals, statuses, mode, now=None):
     }
 
 
+class _RecordingStore:
+    """Passes writes through and keeps this run's signals, so a snapshot needs no read access."""
+    def __init__(self, store):
+        self.store, self.signals = store, []
+
+    def ingest(self, signals):
+        self.store.ingest(signals)
+        self.signals.extend(asdict(s) for s in signals)
+
+
 def publish_snapshot(s3, bucket, key, snapshot):
     s3.put_object(
         Bucket=bucket, Key=key,
@@ -102,14 +112,15 @@ def collect_handler(event, context):
         collectors = build_collectors(json.loads(secret['SecretString']))
     if not collectors:
         raise ValueError('no collectors enabled')
-    statuses = Pipeline(store, collectors).run()
+    recorder = _RecordingStore(store)
+    statuses = Pipeline(recorder, collectors).run()
     store.record_status(statuses)
     bucket = os.environ.get('SNAPSHOT_BUCKET')
     if bucket and mode == 'demo':
         try:
             import boto3
             publish_snapshot(boto3.client('s3'), bucket, os.environ.get('SNAPSHOT_KEY', 'lab/data/miru.json'),
-                             build_snapshot(store.latest(), statuses, mode))
+                             build_snapshot(recorder.signals, statuses, mode))
         except Exception as exc:  # the snapshot is a nice-to-have; never fail collection over it
             error = getattr(exc, 'response', {}).get('Error', {}) if hasattr(exc, 'response') else {}
             print(json.dumps({'snapshot_error': type(exc).__name__, 'code': error.get('Code'),
