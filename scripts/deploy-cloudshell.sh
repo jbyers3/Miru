@@ -66,14 +66,17 @@ if [ "$UNSIGNED" != "403" ]; then
 fi
 
 echo "== Signed (SigV4) requests as your CloudShell identity"
-python3 - "$API_URL" "$REGION" <<'PY'
+# botocore only (not boto3), so this works in plain CloudShell and in a Shiru venv
+PYTHON=python3
+python3 -c "import botocore" 2>/dev/null || PYTHON=/usr/bin/python3
+"$PYTHON" - "$API_URL" "$REGION" <<'PY'
 import json, sys, time, urllib.error, urllib.request
-import boto3
+import botocore.session
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 
 api, region = sys.argv[1], sys.argv[2]
-creds = boto3.Session().get_credentials().get_frozen_credentials()
+creds = botocore.session.get_session().get_credentials().get_frozen_credentials()
 
 def get(path):
     request = AWSRequest(method="GET", url=api + path)
