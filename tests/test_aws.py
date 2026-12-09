@@ -24,3 +24,27 @@ class AWSTests(unittest.TestCase):
         table=FakeTable(); demo=AWSStore(table,'demo'); signals=DemoCollector().collect(); demo.ingest(signals); demo.ingest(signals)
         self.assertEqual(len(table.items),len(signals)); AWSStore(table,'live').ingest(signals); self.assertEqual(len(table.items),2*len(signals))
         demo.record_status([{'state':'ok'}]); self.assertEqual(demo.status(),[{'state':'ok'}])
+
+
+class FakeS3:
+    def __init__(self): self.calls=[]
+    def put_object(self, **kw): self.calls.append(kw)
+
+
+class SnapshotTests(unittest.TestCase):
+    def test_snapshot_is_sanitized_and_publishable(self):
+        import json
+        from dataclasses import asdict
+        from miru.aws_backend import build_snapshot, publish_snapshot
+        signals=[dict(asdict(s), token='secret', host='10.0.0.5') for s in DemoCollector().collect()]
+        statuses=[{'source':'DemoCollector','state':'error','count':0,'checked_at':'t','error_type':'ConnectionError'}]
+        snap=build_snapshot(signals,statuses,'demo')
+        self.assertEqual(len(snap['signals']),len(signals))
+        self.assertNotIn('token',snap['signals'][0]); self.assertNotIn('host',snap['signals'][0])
+        self.assertNotIn('error_type',snap['collectors'][0])
+        s3=FakeS3(); publish_snapshot(s3,'b','lab/data/miru.json',snap)
+        call=s3.calls[0]; self.assertEqual(call['ContentType'],'application/json')
+        self.assertEqual(json.loads(call['Body'])['mode'],'demo')
+    def test_snapshot_refuses_live_mode(self):
+        from miru.aws_backend import build_snapshot
+        with self.assertRaises(ValueError): build_snapshot([],[], 'live')

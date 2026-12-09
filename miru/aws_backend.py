@@ -47,6 +47,34 @@ class AWSStore:
         return json.loads(item['payload']) if item else []
 
 
+# Fields a public snapshot may contain. Everything else (tokens, hosts, error
+# details) stays private. Snapshots are only ever written in demo mode.
+_PUBLIC_SIGNAL_FIELDS = ('source', 'application', 'resource', 'metric', 'value', 'unit', 'status', 'observed_at')
+_PUBLIC_STATUS_FIELDS = ('source', 'state', 'count', 'checked_at')
+
+
+def build_snapshot(signals, statuses, mode, now=None):
+    """A sanitized, public view of the latest readings for a static web page."""
+    if mode != 'demo':
+        raise ValueError('public snapshots are only allowed in demo mode')
+    rows = [{k: s.get(k) for k in _PUBLIC_SIGNAL_FIELDS} for s in signals]
+    rows.sort(key=lambda r: (str(r['source']), str(r['resource']), str(r['metric'])))
+    return {
+        'generated_at': (now or datetime.now(timezone.utc)).isoformat(timespec='seconds'),
+        'mode': mode,
+        'signals': rows,
+        'collectors': [{k: c.get(k) for k in _PUBLIC_STATUS_FIELDS} for c in statuses],
+    }
+
+
+def publish_snapshot(s3, bucket, key, snapshot):
+    s3.put_object(
+        Bucket=bucket, Key=key,
+        Body=json.dumps(snapshot, allow_nan=False, separators=(',', ':')).encode(),
+        ContentType='application/json', CacheControl='public, max-age=60',
+    )
+
+
 def build_collectors(config, cloudwatch_client=None):
     collectors = []
     for name, settings in config.items():
@@ -76,6 +104,14 @@ def collect_handler(event, context):
         raise ValueError('no collectors enabled')
     statuses = Pipeline(store, collectors).run()
     store.record_status(statuses)
+    bucket = os.environ.get('SNAPSHOT_BUCKET')
+    if bucket and mode == 'demo':
+        try:
+            import boto3
+            publish_snapshot(boto3.client('s3'), bucket, os.environ.get('SNAPSHOT_KEY', 'lab/data/miru.json'),
+                             build_snapshot(store.latest(), statuses, mode))
+        except Exception as exc:  # the snapshot is a nice-to-have; never fail collection over it
+            print(json.dumps({'snapshot_error': type(exc).__name__}))
     # Fail the invocation if any collector failed, for Lambda monitoring.
     if any(row['state'] == 'error' for row in statuses):
         raise RuntimeError('one or more collectors failed; inspect collector status')

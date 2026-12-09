@@ -15,7 +15,20 @@ Parameters:
     Default: 1
     MinValue: 0
     Description: Reserved concurrency for the collector (1 prevents overlapping runs). Use 0 for none; new AWS accounts with a concurrency limit of 100 or less must use 0.
+  SnapshotBucket:
+    Type: String
+    Default: ''
+    Description: Optional. S3 bucket for a public, sanitized snapshot of demo readings (for a static web page). Demo mode only.
+  SnapshotKey:
+    Type: String
+    Default: lab/data/miru.json
+    Description: Object key for the public snapshot.
 Rules:
+  SnapshotIsDemoOnly:
+    RuleCondition: !Not [!Equals [!Ref SnapshotBucket, '']]
+    Assertions:
+      - Assert: !Equals [!Ref Mode, demo]
+        AssertDescription: Public snapshots are only allowed in demo mode, so live data can never be published.
   LiveRequiresSecret:
     RuleCondition: !Equals [!Ref Mode, live]
     Assertions:
@@ -24,6 +37,7 @@ Rules:
 Conditions:
   Live: !Equals [!Ref Mode, live]
   ReserveCollector: !Not [!Equals [!Ref CollectorReservedConcurrency, '0']]
+  Snapshot: !Not [!Equals [!Ref SnapshotBucket, '']]
 Globals:
   Function:
     Runtime: python3.12
@@ -61,6 +75,8 @@ Resources:
       Environment:
         Variables:
           CONFIG_SECRET_ARN: !Ref ConfigSecretArn
+          SNAPSHOT_BUCKET: !Ref SnapshotBucket
+          SNAPSHOT_KEY: !Ref SnapshotKey
       Policies:
         - DynamoDBWritePolicy:
             TableName: !Ref TelemetryTable
@@ -73,6 +89,13 @@ Resources:
               - Effect: Allow
                 Action: cloudwatch:GetMetricStatistics
                 Resource: '*'
+          - !Ref AWS::NoValue
+        - !If
+          - Snapshot
+          - Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${SnapshotBucket}/${SnapshotKey}'
           - !Ref AWS::NoValue
       Events:
         Poll:

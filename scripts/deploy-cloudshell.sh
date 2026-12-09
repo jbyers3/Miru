@@ -6,6 +6,9 @@
 #   bash miru/scripts/deploy-cloudshell.sh
 #
 # Remove everything later: sam delete --stack-name miru-demo --no-prompts
+#
+# Optional: SNAPSHOT_BUCKET=<bucket> also publishes a sanitized public snapshot of
+# the demo readings to s3://<bucket>/lab/data/miru.json after every run.
 set -euo pipefail
 
 STACK="${STACK:-miru-demo}"
@@ -34,7 +37,7 @@ sam deploy \
   --region "$REGION" \
   --resolve-s3 \
   --capabilities CAPABILITY_IAM \
-  --parameter-overrides Mode=demo "CollectorReservedConcurrency=$RESERVED" \
+  --parameter-overrides Mode=demo "CollectorReservedConcurrency=$RESERVED" "SnapshotBucket=${SNAPSHOT_BUCKET:-}" \
   --no-confirm-changeset \
   --no-fail-on-empty-changeset
 
