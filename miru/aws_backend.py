@@ -111,7 +111,9 @@ def collect_handler(event, context):
             publish_snapshot(boto3.client('s3'), bucket, os.environ.get('SNAPSHOT_KEY', 'lab/data/miru.json'),
                              build_snapshot(store.latest(), statuses, mode))
         except Exception as exc:  # the snapshot is a nice-to-have; never fail collection over it
-            print(json.dumps({'snapshot_error': type(exc).__name__}))
+            error = getattr(exc, 'response', {}).get('Error', {}) if hasattr(exc, 'response') else {}
+            print(json.dumps({'snapshot_error': type(exc).__name__, 'code': error.get('Code'),
+                              'detail': str(error.get('Message') or exc)[:300]}))
     # Fail the invocation if any collector failed, for Lambda monitoring.
     if any(row['state'] == 'error' for row in statuses):
         raise RuntimeError('one or more collectors failed; inspect collector status')
