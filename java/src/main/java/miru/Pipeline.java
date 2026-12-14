@@ -1,12 +1,9 @@
 package miru;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.*;
 
 final class Pipeline {
-    static final ObjectMapper JSON = new ObjectMapper();
-
     record Signal(String source, String application, String resource, String metric,
                   Object value, String unit, String status, String observed_at) {
         Signal {
@@ -15,7 +12,11 @@ final class Pipeline {
             if (!(value instanceof String || value instanceof Number n && Double.isFinite(n.doubleValue())))
                 throw new IllegalArgumentException("Invalid reading");
             Objects.requireNonNull(observed_at);
-            List.of(source, application, resource, metric, unit);
+            Objects.requireNonNull(source);
+            Objects.requireNonNull(application);
+            Objects.requireNonNull(resource);
+            Objects.requireNonNull(metric);
+            Objects.requireNonNull(unit);
         }
     }
 

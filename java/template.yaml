@@ -1,0 +1,131 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Miru standalone AWS observability backend
+Parameters:
+  Mode:
+    Type: String
+    Default: demo
+    AllowedValues: [demo, live]
+  ConfigSecretArn:
+    Type: String
+    Default: ''
+    Description: ARN of an existing Secrets Manager JSON configuration (required for live mode)
+  CollectorReservedConcurrency:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: Reserved concurrency for the collector (1 prevents overlapping runs). Use 0 for none; new AWS accounts with a concurrency limit of 100 or less must use 0.
+  SnapshotBucket:
+    Type: String
+    Default: ''
+    Description: Optional. S3 bucket for a public, sanitized snapshot of demo readings (for a static web page). Demo mode only.
+  SnapshotKey:
+    Type: String
+    Default: lab/data/miru.json
+    Description: Object key for the public snapshot.
+Rules:
+  SnapshotIsDemoOnly:
+    RuleCondition: !Not [!Equals [!Ref SnapshotBucket, '']]
+    Assertions:
+      - Assert: !Equals [!Ref Mode, demo]
+        AssertDescription: Public snapshots are only allowed in demo mode, so live data can never be published.
+  LiveRequiresSecret:
+    RuleCondition: !Equals [!Ref Mode, live]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ConfigSecretArn, '']]
+        AssertDescription: Live mode requires a configuration secret ARN.
+Conditions:
+  Live: !Equals [!Ref Mode, live]
+  ReserveCollector: !Not [!Equals [!Ref CollectorReservedConcurrency, '0']]
+  Snapshot: !Not [!Equals [!Ref SnapshotBucket, '']]
+Globals:
+  Function:
+    Runtime: java21
+    MemorySize: 512
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref TelemetryTable
+        MIRU_MODE: !Ref Mode
+Resources:
+  TelemetryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      SSESpecification:
+        SSEEnabled: true
+  MiruApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: v1
+      Auth:
+        DefaultAuthorizer: AWS_IAM
+  Collector:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/miru.jar
+      Handler: miru.Aws::collect
+      Timeout: 240
+      ReservedConcurrentExecutions: !If [ReserveCollector, !Ref CollectorReservedConcurrency, !Ref AWS::NoValue]
+      Environment:
+        Variables:
+          CONFIG_SECRET_ARN: !Ref ConfigSecretArn
+          SNAPSHOT_BUCKET: !Ref SnapshotBucket
+          SNAPSHOT_KEY: !Ref SnapshotKey
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref TelemetryTable
+        - !If
+          - Live
+          - Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ConfigSecretArn
+              - Effect: Allow
+                Action: cloudwatch:GetMetricStatistics
+                Resource: '*'
+          - !Ref AWS::NoValue
+        - !If
+          - Snapshot
+          - Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${SnapshotBucket}/${SnapshotKey}'
+          - !Ref AWS::NoValue
+      Events:
+        Poll:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+  Query:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/miru.jar
+      Handler: miru.Aws::query
+      Timeout: 20
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref TelemetryTable
+      Events:
+        Signals:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MiruApi
+            Path: /api/signals
+            Method: get
+        Status:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MiruApi
+            Path: /api/collectors
+            Method: get
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${MiruApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1'
+  CollectorFunction:
+    Value: !Ref Collector

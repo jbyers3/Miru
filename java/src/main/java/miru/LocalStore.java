@@ -1,5 +1,7 @@
 package miru;
 
+import static miru.Codec.JSON;
+
 import java.sql.*;
 import java.util.*;
 import static miru.Pipeline.*;

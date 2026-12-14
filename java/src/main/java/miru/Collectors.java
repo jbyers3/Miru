@@ -1,5 +1,7 @@
 package miru;
 
+import static miru.Codec.JSON;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import javax.net.ssl.*;
 import java.net.*;

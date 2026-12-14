@@ -1,4 +1,39 @@
-# Miru — AWS observability backend
+# Miru · Java 21
+
+This branch contains a Java implementation of the local service and both AWS Lambda handlers. The Python implementation and root SAM template remain available for comparison. The Java build reuses the existing dashboard HTML. No Python runtime is required by Java.
+
+## Run locally
+
+Use JDK 21 and Maven 3.9+ from the repository root.
+
+```sh
+mvn -B -f java/pom.xml clean verify
+java -jar java/target/miru.jar --once
+java -jar java/target/miru.jar --port 8080 --interval 60
+```
+
+Open http://127.0.0.1:8080/ or GET `/api/signals` and `/api/collectors`. The server is loopback-only and unauthenticated. Demo uses 13 synthetic observations. Use `--db PATH` to override the SQLite file. Default paths match Python, so use a separate file when comparing implementations. A failed collector leaves earlier readings intact. One-shot runs exit 1 on collection failure.
+
+For live mode use the vendor environment variables below with `java -jar java/target/miru.jar --mode live --once`. Local CloudWatch uses an HTTPS gateway. Lambda uses the native SDK. HTTPS redirects are refused and responses are capped at 5 MB.
+
+## AWS demo
+
+Build the jar first. With SAM CLI and AWS credentials, deploy **only to a fresh stack** for evaluation. AWS charges may apply.
+
+```sh
+sam validate --template-file java/template.yaml
+sam deploy --template-file java/template.yaml --guided --stack-name miru-java-demo
+```
+
+Choose demo, leave the snapshot bucket empty, and use zero reserved concurrency if required by your account. The template retains IAM authorization, the five-minute schedule and the live-mode secret requirement. See [AWS configuration](AWS-DEPLOY.md) for the secret format. The root deployment script targets Python. Java uses 512 MB functions and individual DynamoDB writes per signal. Validate latency and throughput before live use. The deployment history below refers to Python only.
+
+## Code guide
+
+Start with [Pipeline](java/src/main/java/miru/Pipeline.java) for validation and failure isolation, [Collectors](java/src/main/java/miru/Collectors.java) for HTTPS and TLS, [Main](java/src/main/java/miru/Main.java) for scheduling and HTTP, and [Aws](java/src/main/java/miru/Aws.java) for Lambda entry points. The [tests](java/src/test/java/miru/) use temporary SQLite databases and synthetic metrics without AWS credentials.
+
+---
+
+# Python reference implementation
 
 *Miru* (見る) is Japanese for "to see." It collects signals from security, database and cloud tools so [Shiru](https://github.com/jbyers3/shiru) (知る, "to know") can reason about them: **Miru sees. Shiru knows. Engineers decide.**
 
