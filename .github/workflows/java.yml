@@ -17,8 +17,5 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-        if: hashFiles('java/pom.xml') != ''
-      - if: hashFiles('java/pom.xml') != ''
-        run: mvn -B -ntp -f java/pom.xml verify
-      - if: hashFiles('java/pom.xml') != ''
-        run: java -jar java/target/miru.jar --once
+      - run: mvn -B -ntp -f java/pom.xml verify
+      - run: java -jar java/target/miru.jar --once
